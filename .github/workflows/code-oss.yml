@@ -1,0 +1,112 @@
+name: Build Code - OSS AMD64
+
+on:
+  schedule:
+    # Compilation le 1er de chaque mois à 00h00 UTC
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Compile Code - OSS (Linux x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      # 1. Récupération des sources officielles
+      - name: Checkout Code - OSS
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/vscode
+          ref: main
+          path: vscode
+
+      # 2. Installation de Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: vscode/.nvmrc
+
+      # 3. Installation de pnpm
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.0
+          run_install: false
+
+      # 4. Dépendances système
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            g++ \
+            make \
+            pkg-config \
+            python3 \
+            python-is-python3 \
+            libx11-dev \
+            libxkbfile-dev \
+            libsecret-1-dev \
+            libkrb5-dev \
+            fakeroot \
+            rpm
+
+      # 5. Installation des dépendances du projet
+      - name: Install Node dependencies
+        working-directory: vscode
+        run: |
+          pnpm install --frozen-lockfile
+
+      # 6. Compilation et packaging
+      - name: Build Code - OSS
+        working-directory: vscode
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          pnpm run gulp vscode-linux-x64
+
+      # 7. Vérification du résultat
+      - name: Verify build
+        working-directory: vscode
+        run: |
+          test -d .build/linux-x64
+          test -f .build/linux-x64/code
+          echo "Compilation réussie !"
+          du -sh .build/linux-x64
+
+      # 8. Création de l'archive
+      - name: Create archive
+        working-directory: vscode
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          tar -czf "../code-oss-linux-x64-${VERSION}.tar.gz" \
+            -C .build linux-x64
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      # 9. Publication GitHub Releases
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: code-oss-${{ github.run_number }}
+          name: Code - OSS ${{ env.VERSION }} (Linux AMD64)
+          body: |
+            ## Code - OSS
+
+            Compilation automatique depuis microsoft/vscode.
+
+            - OS : Ubuntu 24.04
+            - Architecture : AMD64 / x86_64
+            - Version : ${{ env.VERSION }}
+            - Source : https://github.com/microsoft/vscode
+            - Déclenchement : GitHub Actions
+
+            Archive Linux 64 bits incluse.
+          files: code-oss-linux-x64-${{ env.VERSION }}.tar.gz
+          make_latest: true
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
