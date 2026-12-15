@@ -119,25 +119,30 @@ jobs:
 
       # 7. Compilation
     
-      # Compilation Linux AMD64
       - name: Compile Code - OSS
         working-directory: vscode
         env:
           NODE_OPTIONS: --max-old-space-size=8192
-        run: |
-          pnpm run gulp vscode-linux-x64-min
+        run: pnpm run gulp vscode-linux-x64-min
 
-      # Préparation du paquet Debian
+      - name: Compile tunnel CLI
+        working-directory: vscode
+        run: pnpm run compile-cli
+
+      - name: Check tunnel CLI
+        working-directory: vscode
+        run: |
+          echo "Recherche du binaire CLI généré :"
+          find . -type f \( -name 'code-tunnel*' -o -name 'code' \) \
+            -not -path './node_modules/*' -print
+
       - name: Prepare Debian package
         working-directory: vscode
-        run: |
-          pnpm run gulp vscode-linux-x64-prepare-deb
+        run: pnpm run gulp vscode-linux-x64-prepare-deb
 
-      # Création du paquet Debian
       - name: Build Debian package
         working-directory: vscode
-        run: |
-          pnpm run gulp vscode-linux-x64-build-deb
+        run: pnpm run gulp vscode-linux-x64-build-deb
 
       # Vérification du paquet
       - name: Verify Debian package
